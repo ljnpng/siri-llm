@@ -169,6 +169,7 @@ const SEARCH_TOOL = {
 	},
 };
 const PROMPT_SEARCH = "用户询问最新新闻、天气、价格、汇率、赛事等实时信息或不确定的事实时，调用 search_web 工具上网搜索。";
+const PROMPT_WEB_SEARCH = "用户询问最新新闻、天气、价格、汇率、赛事等实时信息或不确定的事实时，优先联网搜索后再回答。";
 
 /**
  * 处理一次问话：先问模型，如果模型要画图再去画；当联网与画图不能同请求共存时，由模型在首轮自主选择调用 generate_image 或 search_web，不做硬编码词表校验。
@@ -195,9 +196,10 @@ async function converse(cfg, messages, started) {
 	const canDraw = cfg.image?.ok === true;
 	const split = Boolean(cfg.toolsExclusive && canDraw && cfg.serverTools);
 	const isDefaultDrawPrompt = cfg.system === defaultSystemPrompt(true);
+	const isDefaultPrompt = isDefaultDrawPrompt || cfg.system === defaultSystemPrompt(false);
 	const tools = canDraw ? (split ? [IMAGE_TOOL, SEARCH_TOOL] : [IMAGE_TOOL]) : undefined;
 	const serverTools = split ? undefined : cfg.serverTools;
-	const system = split && isDefaultDrawPrompt ? `${cfg.system}\n${PROMPT_SEARCH}` : undefined;
+	const system = split ? (cfg.system.includes("search_web") ? undefined : `${cfg.system}\n${PROMPT_SEARCH}`) : serverTools && isDefaultPrompt ? `${cfg.system}\n${PROMPT_WEB_SEARCH}` : undefined;
 
 	let reply;
 	try {

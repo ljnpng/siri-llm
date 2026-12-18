@@ -6,7 +6,9 @@ import { joinDeltas, parseFrames } from "./helpers.mjs";
 
 test("内置视觉智能提示词：先说图里是什么、读出文字并翻译、简洁不套话不用 emoji、看不清如实说", () => {
 	assert.match(DEFAULT_VISION_PROMPT, /先说明图里主要是什么/);
-	assert.match(DEFAULT_VISION_PROMPT, /图里有文字就读出来/);
+	assert.doesNotMatch(DEFAULT_VISION_PROMPT, /大概价格/);
+	assert.match(DEFAULT_VISION_PROMPT, /少量文字就读出来/);
+	assert.match(DEFAULT_VISION_PROMPT, /大段文字.*概括核心内容/);
 	assert.match(DEFAULT_VISION_PROMPT, /中文翻译/);
 	assert.match(DEFAULT_VISION_PROMPT, /接着提问/);
 	assert.match(DEFAULT_VISION_PROMPT, /不要寒暄/);

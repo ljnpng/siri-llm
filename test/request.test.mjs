@@ -1217,6 +1217,7 @@ test("联网搜索（DeepSeek）：默认不带联网工具；打开后带上联
 	const first = await trigger({ args: { ...args, WebSearch: "1" }, body: ask("DeepSeek 最近有什么更新") });
 	assert.equal(first.json.content, "DeepSeek 已原生支持联网搜索。");
 	assert.deepEqual(up.requests[1].body.tools, DEEPSEEK_WEB_TOOLS);
+	assert.match(up.requests[1].body.messages[0].content, /优先联网搜索后再回答/);
 	assert.deepEqual(up.requests[1].body.thinking, { type: "disabled" });
 	assert.deepEqual(citationsIn(first.frames), [{ index: 0, title: "Web Tools | DeepSeek", url: "https://api-docs.deepseek.com/guides/web_tools/" }]);
 
@@ -1320,6 +1321,12 @@ test("联网搜索与画图自动切换（DeepSeek / Gemini）：首轮由模型
 	assert.deepEqual(up.requests[10].body.tools, GEMINI_WEB_TOOLS, "模型调用 search_web 后切到原生 google_search");
 	expectSystem(up.requests[10].body.systemInstruction.parts[0].text, defaultSystemPrompt(false));
 	assert.deepEqual(citationsIn(t3.frames), [{ index: 0, title: "科技新闻", url: "https://news.example/ai" }]);
+
+	// 5. 自定义 SystemPrompt + 互斥路由：仍自动补上 search_web 指令
+	const customBefore = up.requests.length;
+	const customNews = await trigger({ args: { ...dsArgs, SystemPrompt: "你是精简助手。" }, body: ask("今天有什么科技新闻") });
+	assert.equal(customNews.json.content, "DeepSeek 已原生支持联网搜索。");
+	assert.match(up.requests[customBefore].body.messages[0].content, /^你是精简助手。[\s\S]*search_web/);
 });
 
 test("联网工具给 Siri 对话和视觉智能（写作工具不带）；不支持的型号不带；上游拒收 tools 时自动降级重试", async t => {
