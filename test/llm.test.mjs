@@ -530,3 +530,23 @@ test("extractAnnotations / parseResponse：各家格式的网址引用统一成 
 	assert.deepEqual(parseResponse(200, JSON.stringify({ choices: [{ message: { content: "没有引用" } }] })), { text: "没有引用", toolCalls: [] });
 	assert.throws(() => parseResponse(200, `\n${JSON.stringify({ error: { message: "midstream failed" } })}`), /上游报错：midstream failed/);
 });
+
+test("parseResponse（SSE 兜底）：跳过坏分片保留已收到内容，全部分片都非法时抛 UpstreamError", () => {
+	const partial = ['data: {"choices":[{"delta":{"content":"你好"}}]}', "data: {truncated", "data: [DONE]", ""].join("\n\n");
+	assert.deepEqual(parseResponse(200, partial), { text: "你好", toolCalls: [] });
+	assert.throws(() => parseResponse(200, "data: not-json\n\ndata: [DONE]\n\n", "text/event-stream"), error => error instanceof UpstreamError && /不是 JSON/.test(error.message));
+});
+
+test("callModel：上游 401/403 报错回显密钥时脱敏，不泄露原文", async t => {
+	const secret = "sk-echo-secret-123456";
+	const up = await startUpstream((_, res) => {
+		res.writeHead(401, { "content-type": "application/json" });
+		res.end(JSON.stringify({ error: { message: `Incorrect API key provided: ${secret}` } }));
+	});
+	t.after(() => up.close());
+	surge.reset();
+	await assert.rejects(
+		() => callModel({ format: "openai", baseURL: `${up.url}/v1`, key: secret, model: "m", system: "s", timeout: 10 }, [{ role: "user", parts: [{ type: "text", text: "hi" }] }]),
+		error => error instanceof UpstreamError && error.status === 401 && !error.message.includes(secret) && error.message.includes("[REDACTED]"),
+	);
+});

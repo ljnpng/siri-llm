@@ -1275,7 +1275,8 @@ test("联网搜索与画图自动切换（DeepSeek / Gemini）：首轮由模型
 	assert.ok(up.requests[0].body.messages[0].content.startsWith(defaultSystemPrompt(true)));
 	assert.match(up.requests[0].body.messages[0].content, /search_web/);
 	assert.deepEqual(up.requests[1].body.tools, DEEPSEEK_WEB_TOOLS, "第二轮只带服务端联网工具");
-	expectSystem(up.requests[1].body.messages[0].content, defaultSystemPrompt(false));
+	assert.ok(up.requests[1].body.messages[0].content.startsWith(defaultSystemPrompt(false)));
+	assert.match(up.requests[1].body.messages[0].content, /优先联网搜索后再回答/);
 	assert.deepEqual(citationsIn(dsNews.frames), [{ index: 0, title: "Web Tools | DeepSeek", url: "https://api-docs.deepseek.com/guides/web_tools/" }]);
 
 	// 2. DeepSeek 自然口语画图（不含「图片」二字）：模型直接调 generate_image，不走第二轮对话
@@ -1319,7 +1320,8 @@ test("联网搜索与画图自动切换（DeepSeek / Gemini）：首轮由模型
 		["generate_image", "search_web"],
 	);
 	assert.deepEqual(up.requests[10].body.tools, GEMINI_WEB_TOOLS, "模型调用 search_web 后切到原生 google_search");
-	expectSystem(up.requests[10].body.systemInstruction.parts[0].text, defaultSystemPrompt(false));
+	assert.ok(up.requests[10].body.systemInstruction.parts[0].text.startsWith(defaultSystemPrompt(false)));
+	assert.match(up.requests[10].body.systemInstruction.parts[0].text, /优先联网搜索后再回答/);
 	assert.deepEqual(citationsIn(t3.frames), [{ index: 0, title: "科技新闻", url: "https://news.example/ai" }]);
 
 	// 5. 自定义 SystemPrompt + 互斥路由：仍自动补上 search_web 指令
@@ -1473,4 +1475,17 @@ test("异步绘图：只提交一次，新会话取回图片不再调用对话�
 	const next = await trigger({ args, body: ask("查看刚才的图片") });
 	assert.ok(next.frames.some(f => f.event.endsWith("image_generator_call.completed")));
 	assert.deepEqual(up.requests.map(r => r.url), ["/v1/chat/completions", "/v1/images/generations/async", "/v1/images/tasks/imgtask_123"]);
+});
+
+test("视觉智能开启联网搜索：默认提示词附加联网提示，自定义 VisionPrompt 保持原样", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: responsesText("这是一杯美式咖啡。") }) });
+	t.after(() => up.close());
+	surge.reset();
+	const headers = { "User-Agent": "VisualIntelligence (iPhone - Version 27.3.0)" };
+	await trigger({ args: relayArgs(up, { RelayFormat: "responses", WebSearch: "1" }), headers, body: ask("这是什么") });
+	assert.match(up.requests[0].body.instructions, /优先联网搜索后再回答/);
+
+	await trigger({ args: relayArgs(up, { RelayFormat: "responses", WebSearch: "1", VisionPrompt: "只用一句话描述图片。" }), headers, body: ask("这是什么") });
+	assert.doesNotMatch(up.requests[1].body.instructions, /优先联网搜索后再回答/);
+	assert.ok(up.requests[1].body.instructions.startsWith("只用一句话描述图片。"));
 });
