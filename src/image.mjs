@@ -2,7 +2,7 @@ import { secondsLeft } from "./budget.mjs";
 import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "./bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH, USER_AGENT } from "./constants.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, apiRoot, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError, redactError, redactSecret } from "./llm.mjs";
+import { UpstreamError, apiRoot, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
 import { CHUNK_CHARS, MAX_CHUNKS, loadImage, saveImage } from "./state.mjs";
 import { GEMINI_ROOT, isGeminiURL, isOpenAIURL, isXAIURL } from "./urls.mjs";
 
@@ -193,13 +193,9 @@ async function requestImage(image, prompt, { timeout, policy, images = [] }) {
 	try {
 		response = await fetchWithRetry({ ...request, method: "POST", timeout, ...(policy && { policy }) });
 	} catch (error) {
-		throw new UpstreamError(redactSecret(`连不上画图服务：${failureText(error)}`, image.key));
+		throw new UpstreamError(`连不上画图服务：${failureText(error)}`);
 	}
-	try {
-		return parseImageResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
-	} catch (error) {
-		throw redactError(error, image.key);
-	}
+	return parseImageResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
 }
 
 /**

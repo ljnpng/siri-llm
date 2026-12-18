@@ -1,6 +1,6 @@
 import { fetch } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, apiRoot, errorMessage, failureText, notJsonError, redactError, redactSecret, requestHeaders } from "./llm.mjs";
+import { UpstreamError, apiRoot, errorMessage, failureText, notJsonError, requestHeaders } from "./llm.mjs";
 import { extractModelThinking } from "./thinking.mjs";
 
 /** 最多返回多少个模型名（个别中转会列出上千个） */
@@ -90,13 +90,9 @@ export async function listModelsWithMeta(source, { timeout = 15 } = {}) {
 	try {
 		response = await fetch({ url, method: "GET", headers, timeout, ...(source.policy && { policy: source.policy }) });
 	} catch (error) {
-		throw new UpstreamError(redactSecret(`连不上模型服务：${failureText(error)}`, source.key));
+		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
-	try {
-		return parseModelsWithMeta(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
-	} catch (error) {
-		throw redactError(error, source.key);
-	}
+	return parseModelsWithMeta(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
 }
 
 /**

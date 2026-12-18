@@ -446,24 +446,6 @@ export function parseResponse(status, body, contentType) {
 	return { ...reply, text: stripThinking(reply.text) };
 }
 
-/** 把错误文本里可能被上游回显的密钥替换掉，避免出现在 Siri 回复、日志或面板历史里 */
-export function redactSecret(text, secret) {
-	if (!text || typeof secret !== "string" || secret.length < 4) return text;
-	return text.replaceAll(secret, "[REDACTED]");
-}
-
-/**
- * 脱敏上游错误里的密钥（不修改非 UpstreamError）。
- * @param {unknown} error 捕获到的错误
- * @param {string|undefined} secret 本次请求使用的密钥
- * @returns {unknown} 脱敏后的错误
- */
-export function redactError(error, secret) {
-	if (!(error instanceof UpstreamError)) return error;
-	const message = redactSecret(error.message, secret);
-	return message === error.message ? error : new UpstreamError(message, error.status);
-}
-
 /**
  * 把响应体解析成回答、工具调用和网址引用（还没去掉思考过程）。
  * @param {string} body 响应体文本
@@ -475,26 +457,18 @@ function parseReplyBody(body, status, contentType) {
 	if (/^\s*(data|event):/.test(body)) {
 		const annotations = [];
 		const seen = new Set();
-		const parts = [];
-		let parsed = 0;
-		for (const block of body.split(/\r?\n\r?\n/)) {
-			for (const line of block.split(/\r?\n/)) {
-				if (!line.startsWith("data:")) continue;
-				const data = line.slice(5).trim();
-				if (!data || data === "[DONE]") continue;
-				let chunk;
-				try {
-					chunk = JSON.parse(data);
-				} catch {
-					continue;
-				}
-				parsed += 1;
+		const text = body
+			.split(/\r?\n\r?\n/)
+			.flatMap(block => block.split(/\r?\n/).filter(line => line.startsWith("data:")))
+			.map(line => line.slice(5).trim())
+			.filter(data => data && data !== "[DONE]")
+			.map(data => {
+				const chunk = JSON.parse(data);
 				extractAnnotations(chunk, annotations, seen);
-				parts.push(extractAnswer(chunk).text);
-			}
-		}
-		if (parsed === 0) throw notJsonError(status, body, contentType);
-		return { text: parts.join(""), toolCalls: [], ...(annotations.length > 0 && { annotations }) };
+				return extractAnswer(chunk).text;
+			})
+			.join("");
+		return { text, toolCalls: [], ...(annotations.length > 0 && { annotations }) };
 	}
 	let json;
 	try {
@@ -535,11 +509,7 @@ export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeou
 	try {
 		response = await fetchWithRetry({ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(cfg.policy && { policy: cfg.policy }) });
 	} catch (error) {
-		throw new UpstreamError(redactSecret(`连不上模型服务：${failureText(error)}`, cfg.key));
+		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
-	try {
-		return parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
-	} catch (error) {
-		throw redactError(error, cfg.key);
-	}
+	return parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
 }

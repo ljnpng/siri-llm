@@ -12,15 +12,7 @@ import { renderLoon, renderModule, renderQuanX, renderShadowrocket, renderStash 
  *   - 没设置：脚本路径是文件名，把 Surge 模块和 dist 里的 .js 放进 Surge 配置目录即可（其余工具建议用网址）。
  */
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
-const existingScriptBase = () => {
-	try {
-		const current = readFileSync(new URL("./Siri.LLM.sgmodule", import.meta.url), "utf8");
-		return /script-path=(https?:\/\/[^\s,]+)\/SiriLLM\.request\.js/.exec(current)?.[1] ?? "";
-	} catch {
-		return "";
-	}
-};
-const scriptBase = process.env.SCRIPT_BASE ?? existingScriptBase();
+const scriptBase = process.env.SCRIPT_BASE ?? "";
 
 mkdirSync("dist", { recursive: true });
 await build({ ...bundleOptions, logLevel: "info" });

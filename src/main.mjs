@@ -13,7 +13,7 @@ import { recallConversation, rememberConversation } from "./session.mjs";
 import { loadArgs } from "./settings.mjs";
 import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, deriveSummary, describeShape, detectRequest, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
 import { recordPass, recordRequest } from "./state.mjs";
-import { DEFAULT_VISION_PROMPT, noVisionText, visionSummary } from "./vision.mjs";
+import { noVisionText, visionSummary } from "./vision.mjs";
 
 const SSE_HEADERS = { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" };
 /** 配置有问题、拿不到服务商网址时，continue_url 用千问官网 */
@@ -150,9 +150,7 @@ async function see(cfg, messages, started) {
 	if (!cfg.vision) return { ok: false, kind: "text", text: noVisionText(cfg), error: "当前模型不支持识图" };
 	const left = () => secondsLeft(started, cfg.timeout);
 	try {
-		const isDefaultVision = cfg.visionPrompt === DEFAULT_VISION_PROMPT;
-		const system = cfg.serverTools && isDefaultVision ? `${cfg.visionPrompt}\n${PROMPT_WEB_SEARCH}` : cfg.visionPrompt;
-		const reply = await askModel(cfg, messages, { serverTools: cfg.serverTools, system }, left);
+		const reply = await askModel(cfg, messages, { serverTools: cfg.serverTools, system: cfg.visionPrompt }, left);
 		const text = reply.text.trim();
 		return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : failure(cfg, "模型没有返回内容。");
 	} catch (error) {
@@ -215,8 +213,7 @@ async function converse(cfg, messages, started) {
 		if (left() < MIN_SECONDS) return reply.text.trim() ? { ok: true, kind: "text", text: reply.text.trim() } : fail(`等待时间不够了，请在${PARAMS}里把 Timeout 调大一些。`);
 		log.info("联网意图：本次改用服务端联网搜索");
 		try {
-			const retrySystem = isDefaultDrawPrompt ? `${defaultSystemPrompt(false)}\n${PROMPT_WEB_SEARCH}` : undefined;
-			reply = await askModel(cfg, input, { serverTools: cfg.serverTools, system: retrySystem }, left);
+			reply = await askModel(cfg, input, { serverTools: cfg.serverTools, system: isDefaultDrawPrompt ? defaultSystemPrompt(false) : undefined }, left);
 		} catch (error) {
 			return failure(cfg, reasonOf(error), imageHint(error));
 		}
